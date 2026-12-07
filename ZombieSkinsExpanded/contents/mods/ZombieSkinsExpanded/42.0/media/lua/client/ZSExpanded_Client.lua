@@ -1,4 +1,5 @@
 require 'ZSExpanded/ZSExpanded_Night'
+require 'ZSExpanded/ZSExpanded_Compat'
 
 local skinData = {}
 
@@ -74,6 +75,7 @@ local function isMarkedSpecialZed(zombie, md)
     local okHuman, isRoamer = pcall(function() return zombie:getVariableBoolean("RNPCHuman") end)
     if okHuman and isRoamer then return true end
     if md.RNPC ~= nil or md.RNPCIgnore then return true end
+    if ZSExpandedCompat.isDyingLightZombie(zombie, md) then return true end
     if PZTheMutants
         and PZTheMutants.API
         and PZTheMutants.API.isMutant(zombie) then
@@ -161,7 +163,7 @@ local function buildSkinData()
         base = base:gsub("_Costume$", "")
         local en = vars[base .. "Enable"]
         local ch = vars[base .. "SpawnChance"]
-        if en ~= false and ch and ch > 0 then
+        if en ~= false and ch and ch > 0 and ZSExpandedCompat.skinAllowed(outfitName) then
             naturalSpawn[#naturalSpawn + 1] = { outfit = outfitName, chance = ch, nightOnly = pick(vars[base .. "NightOnly"], false) }
         end
     end
