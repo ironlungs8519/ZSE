@@ -233,13 +233,64 @@ local flashStages = {}
 local flashRiseUsers = {}
 local flashActive = 0
 local flashTicking = false
+local recentFlashes = {}
+local lastReap = 0
 local MAX_FLASH_LAMPS = 24
+
+local STAGE_LOOKS = {
+    { 1.0, 0.85, 0.4, 8 }, { 1.0, 0.65, 0.2, 5 }, { 1.0, 0.5, 0.1, 3 }, { 0.7, 0.35, 0.1, 6 },
+}
 
 local function liftFns()
     local rise, drop = zseLampRise, zseLampRiseDrop
     if type(rise) ~= "function" or type(drop) ~= "function" then rise, drop = rtLampRise, rtLampRiseDrop end
     if type(rise) == "function" and type(drop) == "function" then return rise, drop end
     return nil, nil
+end
+
+local function near(a, b)
+    return type(a) == "number" and math.abs(a - b) < 0.02
+end
+
+local function ourLook(light)
+    local ok, yes = pcall(function()
+        local r, g, b, rad = light:getR(), light:getG(), light:getB(), light:getRadius()
+        for _, look in ipairs(STAGE_LOOKS) do
+            if near(r, look[1]) and near(g, look[2]) and near(b, look[3]) and rad == look[4] then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
+local function killLight(light)
+    pcall(function() getCell():removeLamppost(light) end)
+    pcall(function()
+        local posts = getCell():getLamppostPositions()
+        if posts and posts:contains(light) then posts:remove(light) end
+    end)
+end
+
+local function lampCount()
+    local ok, n = pcall(function() return getCell():getLamppostPositions():size() end)
+    return ok and n or -1
+end
+
+local function reapOrphans()
+    local tracked = {}
+    for _, st in ipairs(flashStages) do if st.light then tracked[st.light] = true end end
+    local removed = 0
+    pcall(function()
+        local posts = getCell():getLamppostPositions()
+        for i = posts:size() - 1, 0, -1 do
+            local light = posts:get(i)
+            if not tracked[light] and ourLook(light) then
+                killLight(light)
+                removed = removed + 1
+            end
+        end
+    end)
+    if removed > 0 then debugLog("removed " .. removed .. " leftover explosion lamps") end
 end
 
 local function flashSweep()
@@ -265,7 +316,7 @@ local function flashSweep()
         end
         if now >= st.stop then
             if st.light then
-                pcall(function() getCell():removeLamppost(st.light) end)
+                killLight(st.light)
                 pcall(function() IsoGridSquare.setRecalcLightTime(-1) end)
                 st.light = nil
                 flashActive = flashActive - 1
@@ -284,14 +335,18 @@ local function flashSweep()
         Events.OnTick.Remove(flashSweep)
         flashTicking = false
         flashActive = 0
-        debugLog("explosion lamps all removed")
+        reapOrphans()
+        debugLog("explosion lamps all removed, lamps left in the world: " .. tostring(lampCount()))
+    elseif now - lastReap > 1500 then
+        lastReap = now
+        reapOrphans()
     end
 end
 
-local function addFlashStage(x, y, z, r, g, b, radius, startMs, stopMs)
+local function addFlashStage(x, y, z, look, startMs, stopMs)
     local now = getTimestampMs()
     flashStages[#flashStages + 1] = {
-        x = x, y = y, z = z, r = r, g = g, b = b, radius = radius,
+        x = x, y = y, z = z, r = look[1], g = look[2], b = look[3], radius = look[4],
         start = now + startMs, stop = now + stopMs, key = x .. "," .. y .. "," .. z,
     }
     if not flashTicking then
@@ -302,11 +357,21 @@ end
 
 local function flashAt(x, y, z)
     if not flashOn then return end
-    addFlashStage(x, y, z, 1.0, 0.85, 0.4, 8, 0, 180)
-    addFlashStage(x, y, z, 1.0, 0.65, 0.2, 5, 0, 180)
-    addFlashStage(x, y, z, 1.0, 0.5, 0.1, 3, 0, 180)
-    addFlashStage(x, y, z, 0.7, 0.35, 0.1, 6, 180, 450)
-    debugLog("explosion flash started")
+    local now = getTimestampMs()
+    for i = #recentFlashes, 1, -1 do
+        local f = recentFlashes[i]
+        if now - f.t > 400 then
+            table.remove(recentFlashes, i)
+        elseif math.abs(f.x - x) <= 4 and math.abs(f.y - y) <= 4 and f.z == z then
+            return
+        end
+    end
+    recentFlashes[#recentFlashes + 1] = { x = x, y = y, z = z, t = now }
+    addFlashStage(x, y, z, STAGE_LOOKS[1], 0, 180)
+    addFlashStage(x, y, z, STAGE_LOOKS[2], 0, 180)
+    addFlashStage(x, y, z, STAGE_LOOKS[3], 0, 180)
+    addFlashStage(x, y, z, STAGE_LOOKS[4], 180, 450)
+    debugLog("explosion flash started, lamps in the world: " .. tostring(lampCount()))
 end
 
 -- the loud bang in IZ_ZExplode.ogg lands about 2 seconds after the sound starts
@@ -374,7 +439,7 @@ local function triggerClimb(zombie)
     zombie:setVariable("ZombieClimbWallChanceNumber", ZombRand(0, 100))
 end
 
-local ZSE_fenceAhead
+local ZSE_fenceAhead, ZSE_describeAhead
 local function climbWallFunction(zombie)
     if zombie:isOnFloor() or zombie:isStaggerBack() then return end
 
@@ -393,12 +458,7 @@ local function climbWallFunction(zombie)
 
     if zombie:isCollidedThisFrame() and not zombie:getVariableBoolean("ZombieClimbWallStarted") then
         if climbFencesOnly and ZSE_fenceAhead ~= nil and ZSE_fenceAhead(zombie, sq) == false then
-            local md = zombie:getModData()
-            local now = getTimestampMs()
-            if not md.IZSkins_fenceLog or now - md.IZSkins_fenceLog > 2000 then
-                md.IZSkins_fenceLog = now
-                debugLog("climber has no fence ahead, not climbing")
-            end
+            if ZSE_describeAhead then ZSE_describeAhead(zombie, sq) end
         else
             triggerClimb(zombie)
         end
@@ -579,6 +639,40 @@ local function normalizeWalk(zombie, md, data)
         tostring(zombie:getOutfitName())))
 end
 
+local function isFenceObject(obj)
+    local ok, yes = pcall(function()
+        local props = obj:getProperties()
+        if props and (props:has("FenceTypeHigh") or props:has("FenceTypeLow")) then return true end
+        local sprite = obj:getSprite()
+        local name = sprite and sprite:getName()
+        return name ~= nil and string.find(string.lower(name), "fenc", 1, true) ~= nil
+    end)
+    return ok and yes == true
+end
+
+local fenceDescribeNext = 0
+ZSE_describeAhead = function(zombie, sq)
+    local now = getTimestampMs()
+    if now < fenceDescribeNext then return end
+    fenceDescribeNext = now + 3000
+    pcall(function()
+        local fd = zombie:getForwardDirection()
+        local dx = math.abs(fd:getX()) >= math.abs(fd:getY()) and (fd:getX() >= 0 and 1 or -1) or 0
+        local dy = dx == 0 and (fd:getY() >= 0 and 1 or -1) or 0
+        local square = getCell():getGridSquare(sq:getX() + dx, sq:getY() + dy, sq:getZ())
+        local names = {}
+        local objects = square and square:getObjects()
+        if objects then
+            for i = 0, math.min(objects:size(), 8) - 1 do
+                local o = objects:get(i)
+                local sprite = o:getSprite()
+                names[#names + 1] = (sprite and sprite:getName()) or "?"
+            end
+        end
+        debugLog("climber blocked by: " .. (#names > 0 and table.concat(names, ", ") or "nothing on the square ahead"))
+    end)
+end
+
 ZSE_fenceAhead = function(zombie, sq)
     local ok, found = pcall(function()
         local fd = zombie:getForwardDirection()
@@ -595,8 +689,7 @@ ZSE_fenceAhead = function(zombie, sq)
                 local objects = square and square:getObjects()
                 if objects then
                     for i = 0, objects:size() - 1 do
-                        local props = objects:get(i):getProperties()
-                        if props and props:has("FenceTypeHigh") then return true end
+                        if isFenceObject(objects:get(i)) then return true end
                     end
                 end
             end
@@ -617,6 +710,7 @@ local function trySmashWindow(zombie, win)
     local invincible = false
     pcall(function() invincible = win:isInvincible() end)
     if invincible then return end
+    local wsq = win:getSquare()
     if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
     pcall(function() win:update() end)
     debugLog("runner smashed a window")
@@ -876,5 +970,6 @@ Events.EveryOneMinute.Add(buildSkinData)
 Events.OnZombieUpdate.Add(onZombieUpdate)
 Events.OnHitZombie.Add(onHitZombie)
 Events.OnZombieDead.Add(onZombieDead)
+Events.EveryOneMinute.Add(function() if not flashTicking then reapOrphans() end end)
 Events.OnObjectCollide.Add(onObjectCollide)
 Events.OnServerCommand.Add(onServerCommand)
