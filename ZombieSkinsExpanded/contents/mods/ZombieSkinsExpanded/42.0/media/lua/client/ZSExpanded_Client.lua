@@ -706,7 +706,7 @@ ZSE_fenceAhead = function(zombie, sq)
     return found
 end
 
-local function trySmashWindow(zombie, win)
+local function trySmashWindow(zombie, win, source)
     if not smashWindowsOn or not win then return end
     local blocked = true
     local okState = pcall(function()
@@ -719,25 +719,29 @@ local function trySmashWindow(zombie, win)
     local wsq = win:getSquare()
     if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
     pcall(function() win:update() end)
-    debugLog("runner smashed a window")
+    debugLog("runner smashed a window (" .. tostring(source or "?") .. ", state " .. tostring(select(2, pcall(function() return zombie:getCurrentState() end))) .. ")")
 
     local vaultRoll = ZombRand(100)
     if vaultRoll < windowVaultChance then
         local ok = pcall(function()
             local zsq = zombie:getCurrentSquare()
             if not zsq or zsq:getZ() ~= wsq:getZ() then error("not level") end
-            local dir
+            local name
             if win:getNorth() then
-                dir = (zsq:getY() >= wsq:getY()) and IsoDirections.N or IsoDirections.S
+                name = (zsq:getY() >= wsq:getY()) and "N" or "S"
             else
-                dir = (zsq:getX() >= wsq:getX()) and IsoDirections.W or IsoDirections.E
+                name = (zsq:getX() >= wsq:getX()) and "W" or "E"
             end
-            zombie:climbOverFence(dir)
+            local md = zombie:getModData()
+            md.IZSkins_vaultDir = name
+            zombie:climbOverFence(IsoDirections[name])
         end)
         if ok then
             local md = zombie:getModData()
             md.IZSkins_vault = true
             md.IZSkins_vaultSeen = nil
+            md.IZSkins_vaultTries = 1
+            md.IZSkins_vaultNext = getTimestampMs() + 120
             md.IZSkins_vaultUntil = getTimestampMs() + 4000
             debugLog("runner vaulted over the broken window (roll " .. tostring(vaultRoll) .. " < " .. tostring(windowVaultChance) .. ")")
         else
@@ -755,7 +759,7 @@ local function smashWindowFunction(zombie)
     if md.IZSkins_winNext and now < md.IZSkins_winNext then return end
     md.IZSkins_winNext = now + 500
     local okThump, thump = pcall(function() return zombie:getThumpTarget() end)
-    if okThump and thump and instanceof(thump, "IsoWindow") then trySmashWindow(zombie, thump) end
+    if okThump and thump and instanceof(thump, "IsoWindow") then trySmashWindow(zombie, thump, "attacking it") end
 end
 
 local function dyingLightSprinter(zombie, md)
@@ -775,9 +779,9 @@ local function onObjectCollide(character, collider)
     local outfit = character:getOutfitName()
     local data = outfit and skinData[outfit]
     if data and data.isRunner then
-        trySmashWindow(character, collider)
+        trySmashWindow(character, collider, "collision")
     elseif not data and dlSmash and dyingLightSprinter(character, md) then
-        trySmashWindow(character, collider)
+        trySmashWindow(character, collider, "collision")
     end
 end
 
@@ -814,6 +818,12 @@ local function onZombieUpdate(zombie)
             if not zombie:isVariable("ClimbFenceOutcome", "falling") then
                 zombie:setVariable("ClimbFenceOutcome", "success")
             end
+        elseif not md.IZSkins_vaultSeen and (md.IZSkins_vaultTries or 0) < 8
+            and getTimestampMs() >= (md.IZSkins_vaultNext or 0) and md.IZSkins_vaultDir then
+            md.IZSkins_vaultTries = (md.IZSkins_vaultTries or 0) + 1
+            md.IZSkins_vaultNext = getTimestampMs() + 120
+            pcall(function() zombie:climbOverFence(IsoDirections[md.IZSkins_vaultDir]) end)
+            debugLog("vault: asked again (try " .. md.IZSkins_vaultTries .. ", state " .. tostring(okState and state or "unknown") .. ")")
         elseif md.IZSkins_vaultSeen or getTimestampMs() > (md.IZSkins_vaultUntil or 0) then
             if md.IZSkins_vaultSeen then
                 debugLog("vault: finished, back to running")
