@@ -219,6 +219,41 @@ local function delaySeconds(func, seconds)
     Events.OnTick.Add(onTick)
 end
 
+local function flashAt(x, y, z)
+    if not flashOn then return end
+    local rise, drop = zseLampRise, zseLampRiseDrop
+    if type(rise) ~= "function" or type(drop) ~= "function" then rise, drop = rtLampRise, rtLampRiseDrop end
+    local lowered = type(rise) == "function" and type(drop) == "function"
+    if lowered then pcall(rise, x, y, z, 0.05) end
+
+    local function lamp(r, g, b, radius)
+        local ok, light = pcall(function()
+            local l = IsoLightSource.new(x, y, z, r, g, b, radius)
+            getCell():addLamppost(l)
+            return l
+        end)
+        return ok and light or nil
+    end
+    local function remove(light)
+        if light then pcall(function() getCell():removeLamppost(light) end) end
+    end
+
+    local bright = lamp(1.0, 0.6, 0.15, 4)
+    delaySeconds(function()
+        remove(bright)
+        local dim = lamp(0.45, 0.22, 0.05, 3)
+        delaySeconds(function()
+            remove(dim)
+            if lowered then pcall(drop, x, y, z) end
+        end, 0.18)
+    end, 0.12)
+end
+
+-- the loud bang in IZ_ZExplode.ogg lands about 2 seconds after the sound starts
+local function flashWithBang(x, y, z)
+    delaySeconds(function() flashAt(x, y, z) end, 2.0)
+end
+
 local function explodePlayerDamage(cx, cy, cz)
     forEachLocalPlayer(function(player)
         if math.floor(player:getZ() + 0.5) == math.floor(cz + 0.5) then
@@ -416,6 +451,7 @@ local function triggerExplosion(cx, cy, cz)
     if isSingleplayer() then
 
         playExplosionSoundAt(cx, cy, cz)
+        flashWithBang(cx, cy, cz)
         delaySeconds(function()
             explodePlayerDamage(cx, cy, cz)
             explodeWorldDamage(cx, cy, cz, true)
@@ -551,27 +587,6 @@ local function onObjectCollide(character, collider)
     local outfit = character:getOutfitName()
     local data = outfit and skinData[outfit]
     if data and data.isRunner then trySmashWindow(character, collider) end
-end
-
-local function flashAt(x, y, z)
-    if not flashOn then return end
-    local rise, drop = zseLampRise, zseLampRiseDrop
-    if type(rise) ~= "function" or type(drop) ~= "function" then rise, drop = rtLampRise, rtLampRiseDrop end
-    local lowered = type(rise) == "function" and type(drop) == "function"
-    if lowered then pcall(rise, x, y, z, 0.05) end
-    local ok, src = pcall(function()
-        local light = IsoLightSource.new(x, y, z, 1.0, 0.55, 0.12, 5)
-        getCell():addLamppost(light)
-        return light
-    end)
-    if ok and src then
-        delaySeconds(function()
-            pcall(function() getCell():removeLamppost(src) end)
-            if lowered then pcall(drop, x, y, z) end
-        end, 0.4)
-    elseif lowered then
-        pcall(drop, x, y, z)
-    end
 end
 
 local function onZombieUpdate(zombie)
@@ -721,7 +736,6 @@ local function onZombieDead(zombie)
     if not md.IZSkins_isExploder then return end
     local sq = zombie:getSquare()
     if not sq then return end
-    flashAt(sq:getX(), sq:getY(), sq:getZ())
     triggerExplosion(sq:getX(), sq:getY(), sq:getZ())
 end
 
@@ -733,6 +747,7 @@ local function onServerCommand(module, command, args)
     elseif command == "Explode" then
 
         playExplosionSoundAt(args.x, args.y, args.z)
+        flashWithBang(args.x, args.y, args.z)
         delaySeconds(function()
             explodeWorldDamage(args.x, args.y, args.z, false)
         end, 2)
