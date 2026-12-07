@@ -16,13 +16,6 @@ local VIEWPOINT_READY = {
     AASummoner01_Costume = true,
     AAToad01_Costume = true,
     AACloaker01_Costume = true,
-    AAExperiment1_Costume = true,
-    AAExperiment2_Costume = true,
-    AAExperiment3_Costume = true,
-    AAExperiment4_Costume = true,
-    AAExperiment5_Costume = true,
-    AAExperiment6_Costume = true,
-    AAExperiment7_Costume = true,
     AAGrey01_Costume = true,
     AASkinnyBob01_Costume = true,
 }

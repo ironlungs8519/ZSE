@@ -492,9 +492,9 @@ option ZSExpanded.RunnerSmashWindows
 	type = boolean, default = true,
 }
 
-option ZSExpanded.GlowAndFlash
+option ZSExpanded.ExplosionFlash
 {
-	page = ZSExpandedAbilities, translation = GlowAndFlash,
+	page = ZSExpandedAbilities, translation = ExplosionFlash,
 	type = boolean, default = true,
 }
 

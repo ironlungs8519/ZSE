@@ -17,7 +17,7 @@ local precipitationOnly = false
 local nightOnly = false
 
 local alienVoices = true
-local effectsOn = true
+local flashOn = true
 local smashWindowsOn = true
 local compatLogged = false
 
@@ -107,7 +107,7 @@ local function buildSkinData()
     precipitationOnly       = pick(vars.PrecipitationOnly, false)
     nightOnly               = ZSExpandedNight.nightOnly()
     alienVoices             = pick(vars.AlienVoices, true)
-    effectsOn               = pick(vars.GlowAndFlash, true)
+    flashOn                 = pick(vars.ExplosionFlash, true)
     smashWindowsOn          = pick(vars.RunnerSmashWindows, true)
     nightDebug              = pick(vars.NightDebug, false)
     local okSpeed, speed = pcall(function() return getSandboxOptions():getOptionByName("ZombieLore.Speed"):getValue() end)
@@ -544,66 +544,22 @@ local function smashWindowFunction(zombie)
     debugLog("runner smashed a window")
 end
 
-local glow = {}
-local glowCount = 0
-local MAX_GLOW = 8
-
-local function dropGlow(zombie)
-    local g = glow[zombie]
-    if not g then return end
-    if g.src then pcall(function() getCell():removeLamppost(g.src) end) end
-    glow[zombie] = nil
-    glowCount = glowCount - 1
-end
-
-local function updateGlow(zombie)
-    if not effectsOn then return end
-    local sq = zombie:getCurrentSquare()
-    if not sq then return end
-    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
-    local g = glow[zombie]
-    if g then
-        if g.x == x and g.y == y and g.z == z then return end
-        if g.src then pcall(function() getCell():removeLamppost(g.src) end) end
-    else
-        if glowCount >= MAX_GLOW then return end
-        glowCount = glowCount + 1
-        g = {}
-        glow[zombie] = g
-    end
-    local ok, src = pcall(function()
-        local light = IsoLightSource.new(x, y, z, 0.15, 0.85, 0.2, 3)
-        getCell():addLamppost(light)
-        return light
-    end)
-    g.src = ok and src or nil
-    g.x, g.y, g.z = x, y, z
-end
-
-local function pruneGlow()
-    local players = {}
-    forEachLocalPlayer(function(p) players[#players + 1] = p end)
-    for zombie in pairs(glow) do
-        local drop = zombie:isDead() or zombie:getCurrentSquare() == nil or not effectsOn
-        if not drop then
-            drop = #players > 0
-            for _, p in ipairs(players) do
-                if zombie:DistTo(p) < 45 then drop = false break end
-            end
-        end
-        if drop then dropGlow(zombie) end
-    end
-end
-
 local function flashAt(x, y, z)
-    if not effectsOn then return end
+    if not flashOn then return end
+    local lowered = type(rtLampRise) == "function" and type(rtLampRiseDrop) == "function"
+    if lowered then pcall(rtLampRise, x, y, z, 0.05) end
     local ok, src = pcall(function()
-        local light = IsoLightSource.new(x, y, z, 1.0, 0.55, 0.12, 6)
+        local light = IsoLightSource.new(x, y, z, 1.0, 0.55, 0.12, 5)
         getCell():addLamppost(light)
         return light
     end)
     if ok and src then
-        delaySeconds(function() pcall(function() getCell():removeLamppost(src) end) end, 0.4)
+        delaySeconds(function()
+            pcall(function() getCell():removeLamppost(src) end)
+            if lowered then pcall(rtLampRiseDrop, x, y, z) end
+        end, 0.4)
+    elseif lowered then
+        pcall(rtLampRiseDrop, x, y, z)
     end
 end
 
@@ -679,7 +635,6 @@ local function onZombieUpdate(zombie)
 
     if data.isToxic then
         toxicFunction(zombie)
-        updateGlow(zombie)
     end
 
     if data.isRunner then
@@ -703,12 +658,19 @@ local function onZombieUpdate(zombie)
         end
     end
 
-    if md.IZSkins_ticks >= updateInterval then
-        if data.isRunner then
-            zombie:setWalkType("sprint4")
-            md.IZSkins_sprint = true
-            markSprinterForPhunSprinters(zombie, md)
+    if data.isRunner and (md.IZSkins_ticks == 1 or md.IZSkins_ticks >= updateInterval) then
+        zombie:setWalkType("sprint4")
+        md.IZSkins_sprint = true
+        markSprinterForPhunSprinters(zombie, md)
+        if nightDebug and (md.IZSkins_dbgW or 0) < 4 then
+            md.IZSkins_dbgW = (md.IZSkins_dbgW or 0) + 1
+            local okWalk, walk = pcall(function() return zombie:getVariableString("zombieWalkType") end)
+            debugLog(string.format("%s runner walk type set: engine now reads %s (world speed setting %s)",
+                tostring(outfit), tostring(okWalk and walk or "?"), tostring(worldSpeed)))
         end
+    end
+
+    if md.IZSkins_ticks >= updateInterval then
         md.IZSkins_ticks = 0
     end
 end
@@ -744,8 +706,6 @@ local function onZombieDead(zombie)
             tostring(zombie:getHealth()), tostring(okFire and fire)))
     end
 
-    dropGlow(zombie)
-
     if isALifeActor(zombie, md) then return end
     if not md.IZSkins_isExploder then return end
     local sq = zombie:getSquare()
@@ -770,7 +730,6 @@ end
 
 Events.OnGameStart.Add(buildSkinData)
 Events.EveryOneMinute.Add(buildSkinData)
-Events.EveryOneMinute.Add(pruneGlow)
 Events.OnZombieUpdate.Add(onZombieUpdate)
 Events.OnHitZombie.Add(onHitZombie)
 Events.OnZombieDead.Add(onZombieDead)
