@@ -486,6 +486,12 @@ option ZSExpanded.NightOnlySkins
 	type = string, default = Grey01;SkinnyBob01,
 }
 
+option ZSExpanded.ClimbFencesOnly
+{
+	page = ZSExpandedAbilities, translation = ClimbFencesOnly,
+	type = boolean, default = false,
+}
+
 option ZSExpanded.RunnerSmashWindows
 {
 	page = ZSExpandedAbilities, translation = RunnerSmashWindows,

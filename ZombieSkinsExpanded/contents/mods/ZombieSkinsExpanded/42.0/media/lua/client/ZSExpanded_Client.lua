@@ -19,6 +19,7 @@ local nightOnly = false
 local alienVoices = true
 local flashOn = true
 local smashWindowsOn = true
+local climbFencesOnly = false
 local compatLogged = false
 
 local function isSingleplayer()
@@ -109,6 +110,7 @@ local function buildSkinData()
     alienVoices             = pick(vars.AlienVoices, true)
     flashOn                 = pick(vars.ExplosionFlash, true)
     smashWindowsOn          = pick(vars.RunnerSmashWindows, true)
+    climbFencesOnly         = pick(vars.ClimbFencesOnly, false)
     nightDebug              = pick(vars.NightDebug, false)
     local okSpeed, speed = pcall(function() return getSandboxOptions():getOptionByName("ZombieLore.Speed"):getValue() end)
     worldSpeed = okSpeed and tonumber(speed) or nil
@@ -294,7 +296,7 @@ local function climbWallFunction(zombie)
     if squareAheadAbove ~= nil and squareAheadAbove:getFloor() ~= nil then return end
 
     if zombie:isCollidedThisFrame() and not zombie:getVariableBoolean("ZombieClimbWallStarted") then
-        if ZSE_fenceAhead ~= nil and ZSE_fenceAhead(zombie, sq) == false then
+        if climbFencesOnly and ZSE_fenceAhead ~= nil and ZSE_fenceAhead(zombie, sq) == false then
             local md = zombie:getModData()
             local now = getTimestampMs()
             if not md.IZSkins_fenceLog or now - md.IZSkins_fenceLog > 2000 then
@@ -527,14 +529,7 @@ local function trySmashWindow(zombie, win)
     local invincible = false
     pcall(function() invincible = win:isInvincible() end)
     if invincible then return end
-    local wsq = win:getSquare()
-    if not wsq then return end
-
-    if isSingleplayer() then
-        if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
-    else
-        sendClientCommand(getPlayer(), "ZSExpanded", "SmashWindow", { x = wsq:getX(), y = wsq:getY(), z = wsq:getZ() })
-    end
+    if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
     debugLog("runner smashed a window")
 end
 
