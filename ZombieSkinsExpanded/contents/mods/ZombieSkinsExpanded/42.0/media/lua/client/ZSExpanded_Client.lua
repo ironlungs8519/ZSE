@@ -461,6 +461,12 @@ local function climbWallFunction(zombie)
             if ZSE_describeAhead then ZSE_describeAhead(zombie, sq) end
         else
             triggerClimb(zombie)
+            local md = zombie:getModData()
+            local now = getTimestampMs()
+            if nightDebug and (not md.IZSkins_climbLog or now - md.IZSkins_climbLog > 3000) then
+                md.IZSkins_climbLog = now
+                debugLog("climber started a climb")
+            end
         end
     end
 
@@ -715,7 +721,8 @@ local function trySmashWindow(zombie, win)
     pcall(function() win:update() end)
     debugLog("runner smashed a window")
 
-    if ZombRand(100) < windowVaultChance then
+    local vaultRoll = ZombRand(100)
+    if vaultRoll < windowVaultChance then
         local ok = pcall(function()
             local zsq = zombie:getCurrentSquare()
             if not zsq or zsq:getZ() ~= wsq:getZ() then error("not level") end
@@ -732,8 +739,12 @@ local function trySmashWindow(zombie, win)
             md.IZSkins_vault = true
             md.IZSkins_vaultSeen = nil
             md.IZSkins_vaultUntil = getTimestampMs() + 4000
-            debugLog("runner vaulted over the broken window")
+            debugLog("runner vaulted over the broken window (roll " .. tostring(vaultRoll) .. " < " .. tostring(windowVaultChance) .. ")")
+        else
+            debugLog("vault could not start (the climb call failed)")
         end
+    else
+        debugLog("no vault this time (roll " .. tostring(vaultRoll) .. " >= " .. tostring(windowVaultChance) .. ")")
     end
 end
 
@@ -798,11 +809,17 @@ local function onZombieUpdate(zombie)
         local okState, state = pcall(function() return zombie:getCurrentState() end)
         local inClimb = okState and ClimbOverFenceState ~= nil and state == ClimbOverFenceState.instance()
         if inClimb then
+            if not md.IZSkins_vaultSeen then debugLog("vault: the zombie entered the fence-climb state") end
             md.IZSkins_vaultSeen = true
             if not zombie:isVariable("ClimbFenceOutcome", "falling") then
                 zombie:setVariable("ClimbFenceOutcome", "success")
             end
         elseif md.IZSkins_vaultSeen or getTimestampMs() > (md.IZSkins_vaultUntil or 0) then
+            if md.IZSkins_vaultSeen then
+                debugLog("vault: finished, back to running")
+            else
+                debugLog("vault: never entered the climb state (state was " .. tostring(okState and state or "unknown") .. ")")
+            end
             md.IZSkins_vault = nil
             md.IZSkins_vaultSeen = nil
             if data and data.isRunner then zombie:setWalkType("sprint4") end
