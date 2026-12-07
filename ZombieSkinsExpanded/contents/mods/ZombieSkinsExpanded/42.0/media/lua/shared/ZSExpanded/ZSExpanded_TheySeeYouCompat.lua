@@ -1,23 +1,14 @@
-local WRAPPED = "__ZSExpandedWrapped"
+require 'ZSExpanded/ZSExpanded_Skins'
 
-local keyCache = {}
-local function screamerKeyFor(outfit)
-    local key = keyCache[outfit]
-    if key == nil then
-        local base = string.match(outfit, "^AA(.+)_Costume$")
-        key = base and (base .. "IsScreamer") or false
-        keyCache[outfit] = key
-    end
-    return key
-end
+local WRAPPED = "__ZSExpandedWrapped"
 
 local function isZSEScreamer(zombie)
     local vars = SandboxVars and SandboxVars.ZSExpanded
     if not vars or vars.TheySeeYouSkipScreamers == false then return false end
     local outfit = zombie:getOutfitName()
     if not outfit then return false end
-    local key = screamerKeyFor(outfit)
-    return key ~= false and vars[key] == true
+    local base = ZSExpandedSkins.baseOf(outfit)
+    return base ~= nil and ZSExpandedSkins.has("screamer", base)
 end
 
 local installed = false

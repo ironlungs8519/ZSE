@@ -1,5 +1,6 @@
 require 'ZSExpanded/ZSExpanded_Night'
 require 'ZSExpanded/ZSExpanded_Compat'
+require 'ZSExpanded/ZSExpanded_Skins'
 
 local skinData = {}
 
@@ -16,6 +17,9 @@ local precipitationOnly = false
 local nightOnly = false
 
 local alienVoices = true
+local effectsOn = true
+local smashWindowsOn = true
+local compatLogged = false
 
 local function isSingleplayer()
     return not isClient() and not isServer()
@@ -103,11 +107,17 @@ local function buildSkinData()
     precipitationOnly       = pick(vars.PrecipitationOnly, false)
     nightOnly               = ZSExpandedNight.nightOnly()
     alienVoices             = pick(vars.AlienVoices, true)
+    effectsOn               = pick(vars.GlowAndFlash, true)
+    smashWindowsOn          = pick(vars.RunnerSmashWindows, true)
     nightDebug              = pick(vars.NightDebug, false)
     local okSpeed, speed = pcall(function() return getSandboxOptions():getOptionByName("ZombieLore.Speed"):getValue() end)
     worldSpeed = okSpeed and tonumber(speed) or nil
 
     nightState = ZSExpandedNight.state()
+    if nightDebug and not compatLogged then
+        compatLogged = true
+        print("[ZSExpanded] compat: " .. ZSExpandedCompat.describe())
+    end
     if nightDebug and nightState.night then
         local idx = ZSExpandedNight.nightIndex()
         if idx ~= lastNightLogged then
@@ -117,45 +127,20 @@ local function buildSkinData()
         end
     end
 
-    local function d(healthKey, runnerKey, climberKey, wallBreakerKey, toxicKey, screamerKey, exploderKey, defaultHealth, defaultWallBreaker, defaultToxic, defaultScreamer, defaultExploder, noKnockdownKey, defaultNoKnockdown)
-        return {
-            health        = pick(vars[healthKey], defaultHealth),
-            isRunner      = pick(vars[runnerKey], false),
-            isClimber     = pick(vars[climberKey], false),
-            isWallBreaker = pick(vars[wallBreakerKey], defaultWallBreaker or false),
-            isToxic       = pick(vars[toxicKey], defaultToxic or false),
-            isScreamer    = pick(vars[screamerKey], defaultScreamer or false),
-            isExploder    = pick(vars[exploderKey], defaultExploder or false),
-
-            noKnockdown   = pick(vars[noKnockdownKey], defaultNoKnockdown or false),
+    skinData = {}
+    for _, sk in ipairs(ZSExpandedSkins.list) do
+        local base = sk.base
+        skinData[sk.outfit] = {
+            health        = pick(vars[base .. "Health"], sk.health),
+            isRunner      = ZSExpandedSkins.has("runner", base),
+            isClimber     = ZSExpandedSkins.has("climber", base),
+            isWallBreaker = ZSExpandedSkins.has("wallBreaker", base),
+            isToxic       = ZSExpandedSkins.has("toxic", base),
+            isScreamer    = ZSExpandedSkins.has("screamer", base),
+            isExploder    = ZSExpandedSkins.has("exploder", base),
+            noKnockdown   = ZSExpandedSkins.has("noKnockdown", base),
         }
     end
-
-    skinData = {
-        ["AAVolatile_Costume"]     = d("VolatileHealth", "VolatileIsRunner", "VolatileIsClimber", "VolatileIsWallBreaker", "VolatileIsToxic", "VolatileIsScreamer", "VolatileIsExploder", 5, false, false, true, false, "VolatileNoKnockdown", true),
-        ["AARadiationZed_Costume"] = d("RadiationZedHealth", "RadiationZedIsRunner", "RadiationZedIsClimber", "RadiationZedIsWallBreaker", "RadiationZedIsToxic", "RadiationZedIsScreamer", "RadiationZedIsExploder", 5, false, true, false, false, "RadiationZedNoKnockdown", true),
-        ["AARunnerZed_Costume"]    = d("RunnerZedHealth", "RunnerZedIsRunner", "RunnerZedIsClimber", "RunnerZedIsWallBreaker", "RunnerZedIsToxic", "RunnerZedIsScreamer", "RunnerZedIsExploder", 5, false, false, false, false, "RunnerZedNoKnockdown", true),
-        ["AATankyZed_Costume"]     = d("TankyZedHealth", "TankyZedIsRunner", "TankyZedIsClimber", "TankyZedIsWallBreaker", "TankyZedIsToxic", "TankyZedIsScreamer", "TankyZedIsExploder", 15, false, false, false, false, "TankyZedNoKnockdown", true),
-        ["AAWoodZed_Costume"]      = d("WoodZedHealth", "WoodZedIsRunner", "WoodZedIsClimber", "WoodZedIsWallBreaker", "WoodZedIsToxic", "WoodZedIsScreamer", "WoodZedIsExploder", 5, false, false, false, false, "WoodZedNoKnockdown", true),
-        ["AADemolisher01_Costume"] = d("Demolisher01Health", "Demolisher01IsRunner", "Demolisher01IsClimber", "Demolisher01IsWallBreaker", "Demolisher01IsToxic", "Demolisher01IsScreamer", "Demolisher01IsExploder", 30, true, false, false, false, "Demolisher01NoKnockdown", true),
-        ["AARevenant01_Costume"]   = d("Revenant01Health", "Revenant01IsRunner", "Revenant01IsClimber", "Revenant01IsWallBreaker", "Revenant01IsToxic", "Revenant01IsScreamer", "Revenant01IsExploder", 5, false, false, false, false, "Revenant01NoKnockdown", true),
-        ["AAGoon01_Costume"]       = d("Goon01Health", "Goon01IsRunner", "Goon01IsClimber", "Goon01IsWallBreaker", "Goon01IsToxic", "Goon01IsScreamer", "Goon01IsExploder", 15, true, false, false, false, "Goon01NoKnockdown", true),
-        ["AABoomer01_Costume"]     = d("Boomer01Health", "Boomer01IsRunner", "Boomer01IsClimber", "Boomer01IsWallBreaker", "Boomer01IsToxic", "Boomer01IsScreamer", "Boomer01IsExploder", 15, false, false, false, true, "Boomer01NoKnockdown", true),
-        ["AACharge01_Costume"]     = d("Charge01Health", "Charge01IsRunner", "Charge01IsClimber", "Charge01IsWallBreaker", "Charge01IsToxic", "Charge01IsScreamer", "Charge01IsExploder", 15, false, false, false, false, "Charge01NoKnockdown", true),
-        ["AAOgre01_Costume"]       = d("Ogre01Health", "Ogre01IsRunner", "Ogre01IsClimber", "Ogre01IsWallBreaker", "Ogre01IsToxic", "Ogre01IsScreamer", "Ogre01IsExploder", 5, false, false, false, true, "Ogre01NoKnockdown", true),
-        ["AASummoner01_Costume"]   = d("Summoner01Health", "Summoner01IsRunner", "Summoner01IsClimber", "Summoner01IsWallBreaker", "Summoner01IsToxic", "Summoner01IsScreamer", "Summoner01IsExploder", 5, false, false, false, false, "Summoner01NoKnockdown", true),
-        ["AAToad01_Costume"]       = d("Toad01Health", "Toad01IsRunner", "Toad01IsClimber", "Toad01IsWallBreaker", "Toad01IsToxic", "Toad01IsScreamer", "Toad01IsExploder", 5, false, true, false, false, "Toad01NoKnockdown", true),
-        ["AACloaker01_Costume"]    = d("Cloaker01Health", "Cloaker01IsRunner", "Cloaker01IsClimber", "Cloaker01IsWallBreaker", "Cloaker01IsToxic", "Cloaker01IsScreamer", "Cloaker01IsExploder", 5, false, false, true, false, "Cloaker01NoKnockdown", true),
-        ["AAExperiment1_Costume"]  = d("Experiment1Health", "Experiment1IsRunner", "Experiment1IsClimber", "Experiment1IsWallBreaker", "Experiment1IsToxic", "Experiment1IsScreamer", "Experiment1IsExploder", 5, false, false, false, false, "Experiment1NoKnockdown", true),
-        ["AAExperiment2_Costume"]  = d("Experiment2Health", "Experiment2IsRunner", "Experiment2IsClimber", "Experiment2IsWallBreaker", "Experiment2IsToxic", "Experiment2IsScreamer", "Experiment2IsExploder", 5, false, false, false, false, "Experiment2NoKnockdown", true),
-        ["AAExperiment3_Costume"]  = d("Experiment3Health", "Experiment3IsRunner", "Experiment3IsClimber", "Experiment3IsWallBreaker", "Experiment3IsToxic", "Experiment3IsScreamer", "Experiment3IsExploder", 5, false, false, false, false, "Experiment3NoKnockdown", true),
-        ["AAExperiment4_Costume"]  = d("Experiment4Health", "Experiment4IsRunner", "Experiment4IsClimber", "Experiment4IsWallBreaker", "Experiment4IsToxic", "Experiment4IsScreamer", "Experiment4IsExploder", 5, false, false, false, false, "Experiment4NoKnockdown", true),
-        ["AAExperiment5_Costume"]  = d("Experiment5Health", "Experiment5IsRunner", "Experiment5IsClimber", "Experiment5IsWallBreaker", "Experiment5IsToxic", "Experiment5IsScreamer", "Experiment5IsExploder", 5, false, false, false, false, "Experiment5NoKnockdown", true),
-        ["AAExperiment6_Costume"]  = d("Experiment6Health", "Experiment6IsRunner", "Experiment6IsClimber", "Experiment6IsWallBreaker", "Experiment6IsToxic", "Experiment6IsScreamer", "Experiment6IsExploder", 5, false, false, false, false, "Experiment6NoKnockdown", true),
-        ["AAExperiment7_Costume"]  = d("Experiment7Health", "Experiment7IsRunner", "Experiment7IsClimber", "Experiment7IsWallBreaker", "Experiment7IsToxic", "Experiment7IsScreamer", "Experiment7IsExploder", 5, false, false, false, false, "Experiment7NoKnockdown", true),
-        ["AAGrey01_Costume"] = d("Grey01Health", "Grey01IsRunner", "Grey01IsClimber", "Grey01IsWallBreaker", "Grey01IsToxic", "Grey01IsScreamer", "Grey01IsExploder", 10, false, false, true, false, "Grey01NoKnockdown", true),
-        ["AASkinnyBob01_Costume"] = d("SkinnyBob01Health", "SkinnyBob01IsRunner", "SkinnyBob01IsClimber", "SkinnyBob01IsWallBreaker", "SkinnyBob01IsToxic", "SkinnyBob01IsScreamer", "SkinnyBob01IsExploder", 5, false, false, true, false, "SkinnyBob01NoKnockdown", true),
-    }
 
     naturalSpawn = {}
     for outfitName in pairs(skinData) do
@@ -164,7 +149,7 @@ local function buildSkinData()
         local en = vars[base .. "Enable"]
         local ch = vars[base .. "SpawnChance"]
         if en ~= false and ch and ch > 0 and ZSExpandedCompat.skinAllowed(outfitName) then
-            naturalSpawn[#naturalSpawn + 1] = { outfit = outfitName, chance = ch, nightOnly = pick(vars[base .. "NightOnly"], false) }
+            naturalSpawn[#naturalSpawn + 1] = { outfit = outfitName, chance = ch, nightOnly = ZSExpandedSkins.has("nightOnly", base) }
         end
     end
 end
@@ -291,6 +276,7 @@ local function triggerClimb(zombie)
     zombie:setVariable("ZombieClimbWallChanceNumber", ZombRand(0, 100))
 end
 
+local ZSE_fenceAhead
 local function climbWallFunction(zombie)
     if zombie:isOnFloor() or zombie:isStaggerBack() then return end
 
@@ -308,7 +294,7 @@ local function climbWallFunction(zombie)
     if squareAheadAbove ~= nil and squareAheadAbove:getFloor() ~= nil then return end
 
     if zombie:isCollidedThisFrame() and not zombie:getVariableBoolean("ZombieClimbWallStarted") then
-        triggerClimb(zombie)
+        if ZSE_fenceAhead == nil or ZSE_fenceAhead(zombie, sq) ~= false then triggerClimb(zombie) end
     end
 
     if zombie:getVariableBoolean("ZombieClimbWallStarted") and not zombie:isDead() and not zombie:isOnFloor() then
@@ -494,6 +480,133 @@ local function normalizeWalk(zombie, md, data)
         tostring(zombie:getOutfitName())))
 end
 
+local fenceNotice = false
+local function hasFlag(sq, name)
+    local ok, v = pcall(function() return sq:Is(IsoFlagType[name]) end)
+    return ok and v == true
+end
+
+ZSE_fenceAhead = function(zombie, sq)
+    if IsoFlagType == nil or IsoFlagType.HoppableN == nil then
+        if nightDebug and not fenceNotice then
+            fenceNotice = true
+            debugLog("fence flags not available, climbers fall back to climbing on any collision")
+        end
+        return nil
+    end
+    local fd = zombie:getForwardDirection()
+    local fx, fy = fd:getX(), fd:getY()
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local cell = getCell()
+    if math.abs(fx) >= math.abs(fy) then
+        if fx > 0 then
+            local s = cell:getGridSquare(x + 1, y, z)
+            return s ~= nil and (hasFlag(s, "HoppableW") or hasFlag(s, "TallHoppableW"))
+        end
+        return hasFlag(sq, "HoppableW") or hasFlag(sq, "TallHoppableW")
+    end
+    if fy > 0 then
+        local s = cell:getGridSquare(x, y + 1, z)
+        return s ~= nil and (hasFlag(s, "HoppableN") or hasFlag(s, "TallHoppableN"))
+    end
+    return hasFlag(sq, "HoppableN") or hasFlag(sq, "TallHoppableN")
+end
+
+local function smashWindowFunction(zombie)
+    if not smashWindowsOn or not zombie:isCollidedThisFrame() then return end
+    local md = zombie:getModData()
+    local now = getTimestampMs()
+    if md.IZSkins_winNext and now < md.IZSkins_winNext then return end
+    md.IZSkins_winNext = now + 2000
+
+    local sq = zombie:getCurrentSquare()
+    if not sq then return end
+    local fd = zombie:getForwardDirection()
+    local fx, fy = fd:getX(), fd:getY()
+    local dx, dy = 0, 0
+    if math.abs(fx) >= math.abs(fy) then dx = fx > 0 and 1 or -1 else dy = fy > 0 and 1 or -1 end
+    local ahead = getCell():getGridSquare(sq:getX() + dx, sq:getY() + dy, sq:getZ())
+    if not ahead then return end
+
+    local okWin, win = pcall(function() return sq:getWindowTo(ahead) end)
+    if not okWin or not win then return end
+    local blocked = false
+    pcall(function() blocked = win:isSmashed() or win:IsOpen() or win:isBarricaded() end)
+    if blocked then return end
+    local wsq = win:getSquare()
+    if not wsq then return end
+
+    if isSingleplayer() then
+        if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
+    else
+        sendClientCommand(getPlayer(), "ZSExpanded", "SmashWindow", { x = wsq:getX(), y = wsq:getY(), z = wsq:getZ() })
+    end
+    debugLog("runner smashed a window")
+end
+
+local glow = {}
+local glowCount = 0
+local MAX_GLOW = 8
+
+local function dropGlow(zombie)
+    local g = glow[zombie]
+    if not g then return end
+    if g.src then pcall(function() getCell():removeLamppost(g.src) end) end
+    glow[zombie] = nil
+    glowCount = glowCount - 1
+end
+
+local function updateGlow(zombie)
+    if not effectsOn then return end
+    local sq = zombie:getCurrentSquare()
+    if not sq then return end
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local g = glow[zombie]
+    if g then
+        if g.x == x and g.y == y and g.z == z then return end
+        if g.src then pcall(function() getCell():removeLamppost(g.src) end) end
+    else
+        if glowCount >= MAX_GLOW then return end
+        glowCount = glowCount + 1
+        g = {}
+        glow[zombie] = g
+    end
+    local ok, src = pcall(function()
+        local light = IsoLightSource.new(x, y, z, 0.15, 0.85, 0.2, 3)
+        getCell():addLamppost(light)
+        return light
+    end)
+    g.src = ok and src or nil
+    g.x, g.y, g.z = x, y, z
+end
+
+local function pruneGlow()
+    local players = {}
+    forEachLocalPlayer(function(p) players[#players + 1] = p end)
+    for zombie in pairs(glow) do
+        local drop = zombie:isDead() or zombie:getCurrentSquare() == nil or not effectsOn
+        if not drop then
+            drop = #players > 0
+            for _, p in ipairs(players) do
+                if zombie:DistTo(p) < 45 then drop = false break end
+            end
+        end
+        if drop then dropGlow(zombie) end
+    end
+end
+
+local function flashAt(x, y, z)
+    if not effectsOn then return end
+    local ok, src = pcall(function()
+        local light = IsoLightSource.new(x, y, z, 1.0, 0.55, 0.12, 6)
+        getCell():addLamppost(light)
+        return light
+    end)
+    if ok and src then
+        delaySeconds(function() pcall(function() getCell():removeLamppost(src) end) end, 0.4)
+    end
+end
+
 local function onZombieUpdate(zombie)
     if not zombie or zombie:isDead() then return end
 
@@ -566,6 +679,11 @@ local function onZombieUpdate(zombie)
 
     if data.isToxic then
         toxicFunction(zombie)
+        updateGlow(zombie)
+    end
+
+    if data.isRunner then
+        smashWindowFunction(zombie)
     end
 
     if data.isScreamer then
@@ -626,10 +744,13 @@ local function onZombieDead(zombie)
             tostring(zombie:getHealth()), tostring(okFire and fire)))
     end
 
+    dropGlow(zombie)
+
     if isALifeActor(zombie, md) then return end
     if not md.IZSkins_isExploder then return end
     local sq = zombie:getSquare()
     if not sq then return end
+    flashAt(sq:getX(), sq:getY(), sq:getZ())
     triggerExplosion(sq:getX(), sq:getY(), sq:getZ())
 end
 
@@ -649,6 +770,7 @@ end
 
 Events.OnGameStart.Add(buildSkinData)
 Events.EveryOneMinute.Add(buildSkinData)
+Events.EveryOneMinute.Add(pruneGlow)
 Events.OnZombieUpdate.Add(onZombieUpdate)
 Events.OnHitZombie.Add(onHitZombie)
 Events.OnZombieDead.Add(onZombieDead)

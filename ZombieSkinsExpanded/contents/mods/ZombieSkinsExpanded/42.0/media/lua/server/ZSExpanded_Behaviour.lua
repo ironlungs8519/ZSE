@@ -1,3 +1,5 @@
+require 'ZSExpanded/ZSExpanded_Skins'
+
 local function damagePlayer(player, dmg)
     local bd = player and player:getBodyDamage()
     if not bd then return end
@@ -83,6 +85,53 @@ local function onClientCommand(module, command, player, args)
         if isCoordinate(args) and shouldRelay(command, args) then
 
             sendServerCommand("ZSExpanded", "Scream", { x = args.x, y = args.y, z = args.z, voice = args.voice })
+        end
+        return
+    end
+
+    if command == "SmashWindow" then
+        if not isCoordinate(args) then return end
+        local vars = SandboxVars and SandboxVars.ZSExpanded
+        if vars and vars.RunnerSmashWindows == false then return end
+        if not shouldRelay(command, args) then return end
+
+        local px, py = player:getX() - args.x, player:getY() - args.y
+        if math.sqrt(px * px + py * py) > 20 then return end
+
+        local cell = getCell()
+        local sq = cell:getGridSquare(args.x, args.y, args.z)
+        if not sq then return end
+
+        local runnerNear = false
+        for ox = -1, 1 do
+            for oy = -1, 1 do
+                local near = cell:getGridSquare(args.x + ox, args.y + oy, args.z)
+                local movers = near and near:getMovingObjects()
+                if movers then
+                    for i = 0, movers:size() - 1 do
+                        local z = movers:get(i)
+                        if instanceof(z, "IsoZombie") then
+                            local outfit = z:getOutfitName()
+                            local base = outfit and ZSExpandedSkins.baseOf(outfit)
+                            if base and ZSExpandedSkins.has("runner", base) then runnerNear = true end
+                        end
+                    end
+                end
+            end
+        end
+        if not runnerNear then return end
+
+        local objs = sq:getObjects()
+        for i = 0, objs:size() - 1 do
+            local o = objs:get(i)
+            if instanceof(o, "IsoWindow") then
+                local blocked = false
+                pcall(function() blocked = o:isSmashed() or o:IsOpen() or o:isBarricaded() end)
+                if not blocked then
+                    if not pcall(function() o:smashWindow() end) then pcall(function() o:smashWindow(false) end) end
+                end
+                return
+            end
         end
         return
     end

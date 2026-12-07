@@ -1,6 +1,7 @@
 require 'NPCs/ZombiesZoneDefinition'
 require 'ZSExpanded/ZSExpanded_Night'
 require 'ZSExpanded/ZSExpanded_Compat'
+require 'ZSExpanded/ZSExpanded_Skins'
 
 ZombiesZoneDefinition.Default = ZombiesZoneDefinition.Default or {}
 
@@ -61,8 +62,8 @@ function ZSExpandedEligibleSkins()
 
     for _, def in ipairs(skinDefs) do
         local enabled = pick(vars and vars[def.enable], true)
-        local nightKey = (def.enable:gsub("Enable$", "NightOnly"))
-        if pick(vars and vars[nightKey], false) and not night then enabled = false end
+        local base = def.enable:gsub("Enable$", "")
+        if ZSExpandedSkins.has("nightOnly", base) and not night then enabled = false end
         if enabled and ZSExpandedCompat.skinAllowed(def.name) then
             list[#list + 1] = { name = def.name, chance = pick(vars and vars[def.chance], def.default) }
         end
