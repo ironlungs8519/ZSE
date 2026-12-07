@@ -64,7 +64,6 @@ function C.describe()
 end
 
 function C.isDyingLightZombie(zombie, md)
-    if md and (md.DLZ_t ~= nil or md.DLZ_st ~= nil or md.DLZ_vm ~= nil) then return true end
     local ok, name = pcall(function() return zombie:getOutfitName() end)
     return ok and type(name) == "string" and string.sub(name, 1, 4) == "DLZ_"
 end
