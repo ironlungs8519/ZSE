@@ -238,15 +238,17 @@ local function flashAt(x, y, z)
         if light then pcall(function() getCell():removeLamppost(light) end) end
     end
 
-    local bright = lamp(1.0, 0.6, 0.15, 4)
+    local peak = lamp(1.0, 0.75, 0.3, 6)
+    local core = lamp(1.0, 0.55, 0.15, 3)
     delaySeconds(function()
-        remove(bright)
-        local dim = lamp(0.45, 0.22, 0.05, 3)
+        remove(peak)
+        remove(core)
+        local dim = lamp(0.6, 0.3, 0.08, 4)
         delaySeconds(function()
             remove(dim)
             if lowered then pcall(drop, x, y, z) end
-        end, 0.18)
-    end, 0.12)
+        end, 0.2)
+    end, 0.15)
 end
 
 -- the loud bang in IZ_ZExplode.ogg lands about 2 seconds after the sound starts
