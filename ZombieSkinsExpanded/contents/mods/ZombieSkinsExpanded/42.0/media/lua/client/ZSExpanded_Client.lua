@@ -20,6 +20,8 @@ local alienVoices = true
 local flashOn = true
 local smashWindowsOn = true
 local climbFencesOnly = false
+local dlClimb = false
+local dlSmash = false
 local compatLogged = false
 
 local function isSingleplayer()
@@ -111,6 +113,8 @@ local function buildSkinData()
     flashOn                 = pick(vars.ExplosionFlash, true)
     smashWindowsOn          = pick(vars.RunnerSmashWindows, true)
     climbFencesOnly         = pick(vars.ClimbFencesOnly, false)
+    dlClimb                 = pick(vars.DyingLightSprintersClimb, false)
+    dlSmash                 = pick(vars.DyingLightSprintersSmashWindows, false)
     nightDebug              = pick(vars.NightDebug, false)
     local okSpeed, speed = pcall(function() return getSandboxOptions():getOptionByName("ZombieLore.Speed"):getValue() end)
     worldSpeed = okSpeed and tonumber(speed) or nil
@@ -581,6 +585,15 @@ local function smashWindowFunction(zombie)
     if okThump and thump and instanceof(thump, "IsoWindow") then trySmashWindow(zombie, thump) end
 end
 
+local function dyingLightSprinter(zombie, md)
+    if not dlClimb and not dlSmash then return false end
+    if md.DLZ_t == nil then return false end
+    local ok, crawling = pcall(function() return zombie:isCrawling() end)
+    if ok and crawling then return false end
+    local okWalk, walk = pcall(function() return zombie:getVariableString("zombiewalktype") end)
+    return okWalk and type(walk) == "string" and string.sub(walk, 1, 6) == "sprint"
+end
+
 local function onObjectCollide(character, collider)
     if not smashWindowsOn or not character or not collider then return end
     if not instanceof(character, "IsoZombie") or not instanceof(collider, "IsoWindow") then return end
@@ -588,7 +601,11 @@ local function onObjectCollide(character, collider)
     if isMarkedSpecialZed(character, md) then return end
     local outfit = character:getOutfitName()
     local data = outfit and skinData[outfit]
-    if data and data.isRunner then trySmashWindow(character, collider) end
+    if data and data.isRunner then
+        trySmashWindow(character, collider)
+    elseif not data and dlSmash and dyingLightSprinter(character, md) then
+        trySmashWindow(character, collider)
+    end
 end
 
 local function onZombieUpdate(zombie)
@@ -651,7 +668,13 @@ local function onZombieUpdate(zombie)
         return
     end
 
-    if not data then return end
+    if not data then
+        if dyingLightSprinter(zombie, md) then
+            if dlClimb then climbWallFunction(zombie) end
+            if dlSmash then smashWindowFunction(zombie) end
+        end
+        return
+    end
 
     if data.isClimber then
         climbWallFunction(zombie)
@@ -710,7 +733,16 @@ local function onHitZombie(zombie, wielder, bodyPart, weapon)
     local outfit = zombie:getOutfitName()
     if not outfit then return end
     local data = skinData[outfit]
-    if not data then return end
+    if not data then
+        if dlClimb and md.DLZ_t ~= nil then
+            zombie:setCollidable(true)
+            zombie:setVariable("ZombieClimbWallStarted", false)
+            if zombie:isVariable("hitreaction", "ZombieClimbWallReactionSuccess") or zombie:isVariable("hitreaction", "ZombieClimbWallReactionFail") then
+                zombie:setVariable("hitreaction", nil)
+            end
+        end
+        return
+    end
 
     if data.isClimber then
         zombie:setCollidable(true)

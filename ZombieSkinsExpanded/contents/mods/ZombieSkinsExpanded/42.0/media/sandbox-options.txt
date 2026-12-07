@@ -492,6 +492,18 @@ option ZSExpanded.ClimbFencesOnly
 	type = boolean, default = false,
 }
 
+option ZSExpanded.DyingLightSprintersClimb
+{
+	page = ZSExpandedAbilities, translation = DyingLightSprintersClimb,
+	type = boolean, default = false,
+}
+
+option ZSExpanded.DyingLightSprintersSmashWindows
+{
+	page = ZSExpandedAbilities, translation = DyingLightSprintersSmashWindows,
+	type = boolean, default = false,
+}
+
 option ZSExpanded.RunnerSmashWindows
 {
 	page = ZSExpandedAbilities, translation = RunnerSmashWindows,
