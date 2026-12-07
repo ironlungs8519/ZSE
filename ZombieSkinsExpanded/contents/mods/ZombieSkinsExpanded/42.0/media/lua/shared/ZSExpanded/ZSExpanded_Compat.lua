@@ -2,6 +2,9 @@ ZSExpandedCompat = ZSExpandedCompat or {}
 local C = ZSExpandedCompat
 
 local VIEWPOINT_READY = {
+    AACharge01_Costume = true,
+    AARevenant01_Costume = true,
+    AABoomer01_Costume = true,
     AAVolatile_Costume = true,
     AARadiationZed_Costume = true,
     AARunnerZed_Costume = true,
