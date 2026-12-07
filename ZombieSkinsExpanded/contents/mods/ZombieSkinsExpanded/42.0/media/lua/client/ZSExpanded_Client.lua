@@ -276,7 +276,7 @@ local function triggerClimb(zombie)
     zombie:setVariable("ZombieClimbWallChanceNumber", ZombRand(0, 100))
 end
 
-local ZSE_wallAhead
+local ZSE_fenceAhead
 local function climbWallFunction(zombie)
     if zombie:isOnFloor() or zombie:isStaggerBack() then return end
 
@@ -294,8 +294,13 @@ local function climbWallFunction(zombie)
     if squareAheadAbove ~= nil and squareAheadAbove:getFloor() ~= nil then return end
 
     if zombie:isCollidedThisFrame() and not zombie:getVariableBoolean("ZombieClimbWallStarted") then
-        if ZSE_wallAhead ~= nil and ZSE_wallAhead(zombie, sq) then
-            debugLog("climber blocked by a building wall, not climbing")
+        if ZSE_fenceAhead ~= nil and ZSE_fenceAhead(zombie, sq) == false then
+            local md = zombie:getModData()
+            local now = getTimestampMs()
+            if not md.IZSkins_fenceLog or now - md.IZSkins_fenceLog > 2000 then
+                md.IZSkins_fenceLog = now
+                debugLog("climber has no fence ahead, not climbing")
+            end
         else
             triggerClimb(zombie)
         end
@@ -484,53 +489,44 @@ local function normalizeWalk(zombie, md, data)
         tostring(zombie:getOutfitName())))
 end
 
-local function hasFlag(sq, name)
-    local ok, v = pcall(function() return sq:Is(IsoFlagType[name]) end)
-    return ok and v == true
+ZSE_fenceAhead = function(zombie, sq)
+    local ok, found = pcall(function()
+        local fd = zombie:getForwardDirection()
+        local fx, fy = fd:getX(), fd:getY()
+        local stepX = fx >= 0 and 1 or -1
+        local stepY = fy >= 0 and 1 or -1
+        local reachX = math.abs(fx) > 0.3 and 3 or 0
+        local reachY = math.abs(fy) > 0.3 and 3 or 0
+        local cell = getCell()
+        local x0, y0, z0 = sq:getX(), sq:getY(), sq:getZ()
+        for dx = 0, reachX * stepX, stepX do
+            for dy = 0, reachY * stepY, stepY do
+                local square = cell:getGridSquare(x0 + dx, y0 + dy, z0)
+                local objects = square and square:getObjects()
+                if objects then
+                    for i = 0, objects:size() - 1 do
+                        local props = objects:get(i):getProperties()
+                        if props and props:has("FenceTypeHigh") then return true end
+                    end
+                end
+            end
+        end
+        return false
+    end)
+    if not ok then return nil end
+    return found
 end
 
-ZSE_wallAhead = function(zombie, sq)
-    if IsoFlagType == nil then return false end
-    local fd = zombie:getForwardDirection()
-    local fx, fy = fd:getX(), fd:getY()
-    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
-    local cell = getCell()
-    local edge, a, b
-    if math.abs(fx) >= math.abs(fy) then
-        a, b = "WallW", "DoorWallW"
-        edge = fx > 0 and cell:getGridSquare(x + 1, y, z) or sq
-    else
-        a, b = "WallN", "DoorWallN"
-        edge = fy > 0 and cell:getGridSquare(x, y + 1, z) or sq
-    end
-    if edge == nil then return false end
-    local c = (a == "WallW") and "WindowW" or "WindowN"
-    return hasFlag(edge, a) or hasFlag(edge, b) or hasFlag(edge, c)
-end
-
-local function smashWindowFunction(zombie)
-    if not smashWindowsOn then return end
-    local md = zombie:getModData()
-    local now = getTimestampMs()
-    if md.IZSkins_winNext and now < md.IZSkins_winNext then return end
-    md.IZSkins_winNext = now + 500
-    local okTarget, target = pcall(function() return zombie:getTarget() end)
-    if not okTarget or target == nil then return end
-
-    local sq = zombie:getCurrentSquare()
-    if not sq then return end
-    local fd = zombie:getForwardDirection()
-    local fx, fy = fd:getX(), fd:getY()
-    local dx, dy = 0, 0
-    if math.abs(fx) >= math.abs(fy) then dx = fx > 0 and 1 or -1 else dy = fy > 0 and 1 or -1 end
-    local ahead = getCell():getGridSquare(sq:getX() + dx, sq:getY() + dy, sq:getZ())
-    if not ahead then return end
-
-    local okWin, win = pcall(function() return sq:getWindowTo(ahead) end)
-    if not okWin or not win then return end
-    local blocked = false
-    pcall(function() blocked = win:isSmashed() or win:IsOpen() or win:isBarricaded() end)
-    if blocked then return end
+local function trySmashWindow(zombie, win)
+    if not smashWindowsOn or not win then return end
+    local blocked = true
+    local okState = pcall(function()
+        blocked = win:isSmashed() or win:IsOpen() or win:isBarricaded() or win:isDestroyed()
+    end)
+    if not okState or blocked then return end
+    local invincible = false
+    pcall(function() invincible = win:isInvincible() end)
+    if invincible then return end
     local wsq = win:getSquare()
     if not wsq then return end
 
@@ -540,6 +536,26 @@ local function smashWindowFunction(zombie)
         sendClientCommand(getPlayer(), "ZSExpanded", "SmashWindow", { x = wsq:getX(), y = wsq:getY(), z = wsq:getZ() })
     end
     debugLog("runner smashed a window")
+end
+
+local function smashWindowFunction(zombie)
+    if not smashWindowsOn then return end
+    local md = zombie:getModData()
+    local now = getTimestampMs()
+    if md.IZSkins_winNext and now < md.IZSkins_winNext then return end
+    md.IZSkins_winNext = now + 500
+    local okThump, thump = pcall(function() return zombie:getThumpTarget() end)
+    if okThump and thump and instanceof(thump, "IsoWindow") then trySmashWindow(zombie, thump) end
+end
+
+local function onObjectCollide(character, collider)
+    if not smashWindowsOn or not character or not collider then return end
+    if not instanceof(character, "IsoZombie") or not instanceof(collider, "IsoWindow") then return end
+    local md = character:getModData()
+    if isMarkedSpecialZed(character, md) then return end
+    local outfit = character:getOutfitName()
+    local data = outfit and skinData[outfit]
+    if data and data.isRunner then trySmashWindow(character, collider) end
 end
 
 local function flashAt(x, y, z)
@@ -733,4 +749,5 @@ Events.EveryOneMinute.Add(buildSkinData)
 Events.OnZombieUpdate.Add(onZombieUpdate)
 Events.OnHitZombie.Add(onHitZombie)
 Events.OnZombieDead.Add(onZombieDead)
+Events.OnObjectCollide.Add(onObjectCollide)
 Events.OnServerCommand.Add(onServerCommand)
