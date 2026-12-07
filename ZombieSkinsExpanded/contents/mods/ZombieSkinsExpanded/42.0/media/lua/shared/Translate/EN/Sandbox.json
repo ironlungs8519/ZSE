@@ -207,6 +207,8 @@
   "Sandbox_NightOnlySkins_tooltip": "Skins that only spawn while the night window is open (see the Night page). Works together with the other spawn conditions. Valid names are: Volatile, RadiationZed, RunnerZed, TankyZed, WoodZed, Demolisher01, Revenant01, Goon01, Boomer01, Charge01, Ogre01, Summoner01, Toad01, Cloaker01, Experiment1, Experiment2, Experiment3, Experiment4, Experiment5, Experiment6, Experiment7, Grey01, SkinnyBob01. Separate names with commas, spaces or semicolons. The word all means every skin. Names are not case sensitive, and unknown names are ignored.",
   "Sandbox_ClimbFencesOnly": "Climbers Only Climb Fences",
   "Sandbox_ClimbFencesOnly_tooltip": "If true, climber skins only climb when a tall fence is within three tiles ahead, and won't scale building walls. Off by default, which keeps the original climbing behaviour. Experimental.",
+  "Sandbox_WindowVaultChance": "Window Vault Chance (%%)",
+  "Sandbox_WindowVaultChance_tooltip": "After a sprinting zombie smashes a window, the chance (in percent) that it vaults over the frame on its feet and keeps running. Otherwise it climbs through the way ordinary zombies do. 0 means never, 100 means always. Experimental.",
   "Sandbox_DyingLightSprintersClimb": "Dying Light Sprinters Climb",
   "Sandbox_DyingLightSprintersClimb_tooltip": "If true, Dying Light zombies that are currently sprinting (its sleepers and virals, depending on Dying Light's own speed settings) climb fences the same way climber skins do. Needs Dying Light. Does nothing for ones that aren't sprinting. Off by default. Experimental.",
   "Sandbox_DyingLightSprintersSmashWindows": "Dying Light Sprinters Smash Windows",

@@ -22,6 +22,7 @@ local smashWindowsOn = true
 local climbFencesOnly = false
 local dlClimb = false
 local dlSmash = false
+local windowVaultChance = 50
 local compatLogged = false
 
 local function isSingleplayer()
@@ -115,6 +116,7 @@ local function buildSkinData()
     climbFencesOnly         = pick(vars.ClimbFencesOnly, false)
     dlClimb                 = pick(vars.DyingLightSprintersClimb, false)
     dlSmash                 = pick(vars.DyingLightSprintersSmashWindows, false)
+    windowVaultChance       = pick(vars.WindowVaultChance, 50)
     nightDebug              = pick(vars.NightDebug, false)
     local okSpeed, speed = pcall(function() return getSandboxOptions():getOptionByName("ZombieLore.Speed"):getValue() end)
     worldSpeed = okSpeed and tonumber(speed) or nil
@@ -213,6 +215,10 @@ local function playScreamSoundAt(x, y, z, voice)
     end
 end
 
+local function debugLog(msg)
+    if nightDebug then print("[ZSExpanded] " .. msg) end
+end
+
 local function delaySeconds(func, seconds)
     local target = getTimestampMs() + seconds * 1000
     local function onTick()
@@ -223,36 +229,84 @@ local function delaySeconds(func, seconds)
     Events.OnTick.Add(onTick)
 end
 
-local function flashAt(x, y, z)
-    if not flashOn then return end
+local flashStages = {}
+local flashRiseUsers = {}
+local flashActive = 0
+local flashTicking = false
+local MAX_FLASH_LAMPS = 24
+
+local function liftFns()
     local rise, drop = zseLampRise, zseLampRiseDrop
     if type(rise) ~= "function" or type(drop) ~= "function" then rise, drop = rtLampRise, rtLampRiseDrop end
-    local lowered = type(rise) == "function" and type(drop) == "function"
-    if lowered then pcall(rise, x, y, z, 0.05) end
+    if type(rise) == "function" and type(drop) == "function" then return rise, drop end
+    return nil, nil
+end
 
-    local function lamp(r, g, b, radius)
-        local ok, light = pcall(function()
-            local l = IsoLightSource.new(x, y, z, r, g, b, radius)
-            getCell():addLamppost(l)
-            return l
-        end)
-        return ok and light or nil
+local function flashSweep()
+    local now = getTimestampMs()
+    local rise, drop = liftFns()
+    for i = #flashStages, 1, -1 do
+        local st = flashStages[i]
+        if not st.light and now >= st.start and now < st.stop and flashActive < MAX_FLASH_LAMPS then
+            if rise then
+                flashRiseUsers[st.key] = (flashRiseUsers[st.key] or 0) + 1
+                if flashRiseUsers[st.key] == 1 then pcall(rise, st.x, st.y, st.z, 0.05) end
+                st.holdsRise = true
+            end
+            local ok, light = pcall(function()
+                local l = IsoLightSource.new(st.x, st.y, st.z, st.r, st.g, st.b, st.radius)
+                getCell():addLamppost(l)
+                return l
+            end)
+            if ok and light then
+                st.light = light
+                flashActive = flashActive + 1
+            end
+        end
+        if now >= st.stop then
+            if st.light then
+                pcall(function() getCell():removeLamppost(st.light) end)
+                pcall(function() IsoGridSquare.setRecalcLightTime(-1) end)
+                st.light = nil
+                flashActive = flashActive - 1
+            end
+            if st.holdsRise then
+                flashRiseUsers[st.key] = (flashRiseUsers[st.key] or 1) - 1
+                if flashRiseUsers[st.key] <= 0 then
+                    flashRiseUsers[st.key] = nil
+                    if drop then pcall(drop, st.x, st.y, st.z) end
+                end
+            end
+            table.remove(flashStages, i)
+        end
     end
-    local function remove(light)
-        if light then pcall(function() getCell():removeLamppost(light) end) end
+    if #flashStages == 0 and flashTicking then
+        Events.OnTick.Remove(flashSweep)
+        flashTicking = false
+        flashActive = 0
+        debugLog("explosion lamps all removed")
     end
+end
 
-    local peak = lamp(1.0, 0.75, 0.3, 6)
-    local core = lamp(1.0, 0.55, 0.15, 3)
-    delaySeconds(function()
-        remove(peak)
-        remove(core)
-        local dim = lamp(0.6, 0.3, 0.08, 4)
-        delaySeconds(function()
-            remove(dim)
-            if lowered then pcall(drop, x, y, z) end
-        end, 0.2)
-    end, 0.15)
+local function addFlashStage(x, y, z, r, g, b, radius, startMs, stopMs)
+    local now = getTimestampMs()
+    flashStages[#flashStages + 1] = {
+        x = x, y = y, z = z, r = r, g = g, b = b, radius = radius,
+        start = now + startMs, stop = now + stopMs, key = x .. "," .. y .. "," .. z,
+    }
+    if not flashTicking then
+        flashTicking = true
+        Events.OnTick.Add(flashSweep)
+    end
+end
+
+local function flashAt(x, y, z)
+    if not flashOn then return end
+    addFlashStage(x, y, z, 1.0, 0.85, 0.4, 8, 0, 180)
+    addFlashStage(x, y, z, 1.0, 0.65, 0.2, 5, 0, 180)
+    addFlashStage(x, y, z, 1.0, 0.5, 0.1, 3, 0, 180)
+    addFlashStage(x, y, z, 0.7, 0.35, 0.1, 6, 180, 450)
+    debugLog("explosion flash started")
 end
 
 -- the loud bang in IZ_ZExplode.ogg lands about 2 seconds after the sound starts
@@ -313,6 +367,7 @@ local function explodeWorldDamage(cx, cy, cz, includeFire)
         end
     end
 end
+
 
 local function triggerClimb(zombie)
     zombie:setVariable("hitreaction", "ZombieClimbWallReactionStart")
@@ -497,9 +552,6 @@ local function removeLightItems(zombie)
     end
 end
 
-local function debugLog(msg)
-    if nightDebug then print("[ZSExpanded] " .. msg) end
-end
 
 local MAX_SAFE_HEALTH = 30
 
@@ -517,13 +569,7 @@ end
 
 local function normalizeWalk(zombie, md, data)
     if data and data.isRunner then return end
-    local flagged = md.IZSkins_sprint == true
-    local odd = flagged
-    if not odd and worldSpeed ~= nil and worldSpeed ~= 1 and not isPhunSprinters2Active() and md.PhunSprinters == nil then
-        local ok, walk = pcall(function() return zombie:getVariableString("zombieWalkType") end)
-        odd = ok and type(walk) == "string" and string.find(walk, "^sprint") ~= nil
-    end
-    if not odd then return end
+    if md.IZSkins_sprint ~= true then return end
     md.IZSkins_sprint = nil
     pcall(function()
         zombie:makeInactive(true)
@@ -572,7 +618,29 @@ local function trySmashWindow(zombie, win)
     pcall(function() invincible = win:isInvincible() end)
     if invincible then return end
     if not pcall(function() win:smashWindow() end) then pcall(function() win:smashWindow(false) end) end
+    pcall(function() win:update() end)
     debugLog("runner smashed a window")
+
+    if ZombRand(100) < windowVaultChance then
+        local ok = pcall(function()
+            local zsq = zombie:getCurrentSquare()
+            if not zsq or zsq:getZ() ~= wsq:getZ() then error("not level") end
+            local dir
+            if win:getNorth() then
+                dir = (zsq:getY() >= wsq:getY()) and IsoDirections.N or IsoDirections.S
+            else
+                dir = (zsq:getX() >= wsq:getX()) and IsoDirections.W or IsoDirections.E
+            end
+            zombie:climbOverFence(dir)
+        end)
+        if ok then
+            local md = zombie:getModData()
+            md.IZSkins_vault = true
+            md.IZSkins_vaultSeen = nil
+            md.IZSkins_vaultUntil = getTimestampMs() + 4000
+            debugLog("runner vaulted over the broken window")
+        end
+    end
 end
 
 local function smashWindowFunction(zombie)
@@ -631,6 +699,21 @@ local function onZombieUpdate(zombie)
     local outfit = zombie:getOutfitName()
     if not outfit then return end
     local data = skinData[outfit]
+
+    if md.IZSkins_vault then
+        local okState, state = pcall(function() return zombie:getCurrentState() end)
+        local inClimb = okState and ClimbOverFenceState ~= nil and state == ClimbOverFenceState.instance()
+        if inClimb then
+            md.IZSkins_vaultSeen = true
+            if not zombie:isVariable("ClimbFenceOutcome", "falling") then
+                zombie:setVariable("ClimbFenceOutcome", "success")
+            end
+        elseif md.IZSkins_vaultSeen or getTimestampMs() > (md.IZSkins_vaultUntil or 0) then
+            md.IZSkins_vault = nil
+            md.IZSkins_vaultSeen = nil
+            if data and data.isRunner then zombie:setWalkType("sprint4") end
+        end
+    end
 
     local walkCount = (md.IZSkins_w or 0) + 1
     if walkCount >= 200 then walkCount = 0 end
