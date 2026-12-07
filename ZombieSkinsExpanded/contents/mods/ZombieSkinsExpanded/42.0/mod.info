@@ -3,3 +3,6 @@ id=ZSExpanded
 description=Zombie variety with sandbox options.
 poster=poster.png
 versionMin=42.0.0
+javaJarFile=media/java/client/ZSELamps.jar
+javaPkgName=zselamps
+ZBVersionMin=2.3.0

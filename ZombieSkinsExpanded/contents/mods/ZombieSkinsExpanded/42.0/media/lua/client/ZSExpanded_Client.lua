@@ -546,8 +546,10 @@ end
 
 local function flashAt(x, y, z)
     if not flashOn then return end
-    local lowered = type(rtLampRise) == "function" and type(rtLampRiseDrop) == "function"
-    if lowered then pcall(rtLampRise, x, y, z, 0.05) end
+    local rise, drop = zseLampRise, zseLampRiseDrop
+    if type(rise) ~= "function" or type(drop) ~= "function" then rise, drop = rtLampRise, rtLampRiseDrop end
+    local lowered = type(rise) == "function" and type(drop) == "function"
+    if lowered then pcall(rise, x, y, z, 0.05) end
     local ok, src = pcall(function()
         local light = IsoLightSource.new(x, y, z, 1.0, 0.55, 0.12, 5)
         getCell():addLamppost(light)
@@ -556,10 +558,10 @@ local function flashAt(x, y, z)
     if ok and src then
         delaySeconds(function()
             pcall(function() getCell():removeLamppost(src) end)
-            if lowered then pcall(rtLampRiseDrop, x, y, z) end
+            if lowered then pcall(drop, x, y, z) end
         end, 0.4)
     elseif lowered then
-        pcall(rtLampRiseDrop, x, y, z)
+        pcall(drop, x, y, z)
     end
 end
 
