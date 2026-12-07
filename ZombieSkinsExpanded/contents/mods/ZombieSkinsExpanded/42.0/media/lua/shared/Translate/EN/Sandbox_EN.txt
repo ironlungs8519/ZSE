@@ -206,7 +206,7 @@ Sandbox_EN = {
 	Sandbox_NightOnlySkins = "Night Only Skins",
 	Sandbox_NightOnlySkins_tooltip = "Skins that only spawn while the night window is open (see the Night page). Works together with the other spawn conditions. Valid names are: Volatile, RadiationZed, RunnerZed, TankyZed, WoodZed, Demolisher01, Revenant01, Goon01, Boomer01, Charge01, Ogre01, Summoner01, Toad01, Cloaker01, Experiment1, Experiment2, Experiment3, Experiment4, Experiment5, Experiment6, Experiment7, Grey01, SkinnyBob01. Separate names with commas, spaces or semicolons. The word all means every skin. Names are not case sensitive, and unknown names are ignored.",
 	Sandbox_RunnerSmashWindows = "Runners Smash Windows",
-	Sandbox_RunnerSmashWindows_tooltip = "If true, runner skins smash an intact window that blocks their way, then carry on after you on foot. They do not climb building walls. Experimental: needs more testing. Off in the sense of doing nothing if no runner skin is listed.",
+	Sandbox_RunnerSmashWindows_tooltip = "If true, runner skins smash an intact window that blocks their way, then carry on after you on foot. Only skins in the Runner Skins list do this. It does not let anything climb building walls. Experimental: needs more testing.",
 	Sandbox_ExplosionFlash = "Explosion Flash",
 	Sandbox_ExplosionFlash_tooltip = "If true, exploder skins show a brief orange flash at ground level when they go off. It is only a light drawn on each player's own screen, so it costs very little and needs no syncing.",
 }
