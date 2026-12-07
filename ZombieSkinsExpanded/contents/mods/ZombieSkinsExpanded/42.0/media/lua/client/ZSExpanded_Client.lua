@@ -276,7 +276,7 @@ local function triggerClimb(zombie)
     zombie:setVariable("ZombieClimbWallChanceNumber", ZombRand(0, 100))
 end
 
-local ZSE_fenceAhead
+local ZSE_wallAhead
 local function climbWallFunction(zombie)
     if zombie:isOnFloor() or zombie:isStaggerBack() then return end
 
@@ -294,7 +294,11 @@ local function climbWallFunction(zombie)
     if squareAheadAbove ~= nil and squareAheadAbove:getFloor() ~= nil then return end
 
     if zombie:isCollidedThisFrame() and not zombie:getVariableBoolean("ZombieClimbWallStarted") then
-        if ZSE_fenceAhead == nil or ZSE_fenceAhead(zombie, sq) ~= false then triggerClimb(zombie) end
+        if ZSE_wallAhead ~= nil and ZSE_wallAhead(zombie, sq) then
+            debugLog("climber blocked by a building wall, not climbing")
+        else
+            triggerClimb(zombie)
+        end
     end
 
     if zombie:getVariableBoolean("ZombieClimbWallStarted") and not zombie:isDead() and not zombie:isOnFloor() then
@@ -480,44 +484,38 @@ local function normalizeWalk(zombie, md, data)
         tostring(zombie:getOutfitName())))
 end
 
-local fenceNotice = false
 local function hasFlag(sq, name)
     local ok, v = pcall(function() return sq:Is(IsoFlagType[name]) end)
     return ok and v == true
 end
 
-ZSE_fenceAhead = function(zombie, sq)
-    if IsoFlagType == nil or IsoFlagType.HoppableN == nil then
-        if nightDebug and not fenceNotice then
-            fenceNotice = true
-            debugLog("fence flags not available, climbers fall back to climbing on any collision")
-        end
-        return nil
-    end
+ZSE_wallAhead = function(zombie, sq)
+    if IsoFlagType == nil then return false end
     local fd = zombie:getForwardDirection()
     local fx, fy = fd:getX(), fd:getY()
     local x, y, z = sq:getX(), sq:getY(), sq:getZ()
     local cell = getCell()
+    local edge, a, b
     if math.abs(fx) >= math.abs(fy) then
-        if fx > 0 then
-            local s = cell:getGridSquare(x + 1, y, z)
-            return s ~= nil and (hasFlag(s, "HoppableW") or hasFlag(s, "TallHoppableW"))
-        end
-        return hasFlag(sq, "HoppableW") or hasFlag(sq, "TallHoppableW")
+        a, b = "WallW", "DoorWallW"
+        edge = fx > 0 and cell:getGridSquare(x + 1, y, z) or sq
+    else
+        a, b = "WallN", "DoorWallN"
+        edge = fy > 0 and cell:getGridSquare(x, y + 1, z) or sq
     end
-    if fy > 0 then
-        local s = cell:getGridSquare(x, y + 1, z)
-        return s ~= nil and (hasFlag(s, "HoppableN") or hasFlag(s, "TallHoppableN"))
-    end
-    return hasFlag(sq, "HoppableN") or hasFlag(sq, "TallHoppableN")
+    if edge == nil then return false end
+    local c = (a == "WallW") and "WindowW" or "WindowN"
+    return hasFlag(edge, a) or hasFlag(edge, b) or hasFlag(edge, c)
 end
 
 local function smashWindowFunction(zombie)
-    if not smashWindowsOn or not zombie:isCollidedThisFrame() then return end
+    if not smashWindowsOn then return end
     local md = zombie:getModData()
     local now = getTimestampMs()
     if md.IZSkins_winNext and now < md.IZSkins_winNext then return end
-    md.IZSkins_winNext = now + 2000
+    md.IZSkins_winNext = now + 500
+    local okTarget, target = pcall(function() return zombie:getTarget() end)
+    if not okTarget or target == nil then return end
 
     local sq = zombie:getCurrentSquare()
     if not sq then return end
